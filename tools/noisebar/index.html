@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Noise Bar</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap');
+
+  :root {
+    --bg: #1e2028;
+    --bg-panel: rgba(255,255,255,0.06);
+    --border: rgba(255,255,255,0.08);
+    --text: #e2e8f0;
+    --text-dim: #8892a4;
+    --green: #4ade80;
+    --lime: #a3e635;
+    --yellow: #facc15;
+    --orange: #fb923c;
+    --red: #ef4444;
+    --bar-h: 28px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* ===== MAIN STRIP ===== */
+  .strip {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 14px;
+  }
+
+  /* ===== LEFT: MIC + SENSITIVITY ===== */
+  .left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .mic-btn {
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 700;
+    font-size: 0.7rem;
+    padding: 5px 12px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+    letter-spacing: 0.3px;
+  }
+  .mic-btn.off {
+    background: linear-gradient(135deg, #6366f1, #818cf8);
+    color: white;
+    box-shadow: 0 2px 8px rgba(99,102,241,0.3);
+  }
+  .mic-btn.on {
+    background: linear-gradient(135deg, #22c55e, #4ade80);
+    color: #052e16;
+    box-shadow: 0 2px 8px rgba(34,197,94,0.3);
+  }
+  .mic-btn:hover { transform: translateY(-1px); }
+
+  .sens-group {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .sens-group.vis { opacity: 1; }
+
+  .sens-label {
+    font-size: 0.55rem;
+    color: var(--text-dim);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    width: 70px; height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--green), var(--yellow), var(--red));
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+    cursor: pointer;
+  }
+
+  /* ===== CENTRE: NOISE BAR ===== */
+  .centre {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .bar-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .bar-track {
+    flex: 1;
+    height: var(--bar-h);
+    background: rgba(255,255,255,0.05);
+    border-radius: 6px;
+    overflow: hidden;
+    position: relative;
+    border: 1px solid var(--border);
+  }
+
+  .bar-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 5px;
+    background: linear-gradient(90deg, var(--green), var(--lime), var(--yellow), var(--orange), var(--red));
+    background-size: 100% 100%;
+    background-position: 0 0;
+    transition: width 0.15s ease-out;
+    position: relative;
+  }
+
+  .bar-pct {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-weight: 700;
+    font-size: 0.85rem;
+    color: white;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+    min-width: 36px;
+    text-align: right;
+  }
+
+  /* When bar is very small, show pct outside */
+  .bar-pct-outside {
+    font-weight: 700;
+    font-size: 0.85rem;
+    color: var(--text-dim);
+    min-width: 40px;
+    text-align: left;
+  }
+
+  .zone-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 2px;
+  }
+
+  .zone-word {
+    font-weight: 700;
+    font-size: 0.65rem;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    transition: color 0.3s;
+  }
+
+  .zone-markers {
+    display: flex;
+    gap: 3px;
+  }
+  .zone-dot {
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.1);
+    transition: background 0.3s;
+  }
+  .zone-dot.active { background: var(--green); }
+
+  /* Warning pulse on bar */
+  .bar-track.warning {
+    animation: barWarn 0.4s ease-in-out infinite alternate;
+    border-color: var(--red);
+  }
+  @keyframes barWarn {
+    0% { box-shadow: 0 0 0 0 rgba(239,68,68,0); }
+    100% { box-shadow: 0 0 12px 2px rgba(239,68,68,0.4); }
+  }
+
+  .warn-label {
+    font-weight: 700;
+    font-size: 0.65rem;
+    color: var(--red);
+    letter-spacing: 0.5px;
+    opacity: 0;
+    transition: opacity 0.2s;
+    white-space: nowrap;
+  }
+  .warn-label.vis { opacity: 1; animation: warnPulse 0.5s ease-in-out infinite alternate; }
+  @keyframes warnPulse { 0%{opacity:0.7;} 100%{opacity:1;} }
+
+  /* ===== RIGHT: PANELS ===== */
+  .right {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .info-box {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 4px 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 90px;
+    gap: 1px;
+  }
+
+  .info-label {
+    font-size: 0.5rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+  }
+
+  .info-value {
+    font-weight: 700;
+    font-size: 1.2rem;
+    line-height: 1.1;
+    transition: color 0.3s;
+  }
+
+  .info-sub {
+    font-size: 0.45rem;
+    color: var(--text-dim);
+    text-align: center;
+  }
+
+  .info-value.pen-ok { color: var(--green); }
+  .info-value.pen-bad { color: var(--red); }
+  .info-value.pen-earn { color: var(--yellow); }
+  .info-value.timer-urg { color: var(--red); }
+  .info-value.timer-done { color: var(--green); }
+
+  /* Timer controls row */
+  .timer-ctrls {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .t-btn {
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 700;
+    font-size: 0.55rem;
+    padding: 2px 6px;
+    border: none;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.1);
+    color: var(--text);
+    cursor: pointer;
+  }
+  .t-btn:hover { background: rgba(255,255,255,0.18); }
+
+  .t-input {
+    width: 30px;
+    text-align: center;
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 700;
+    font-size: 0.6rem;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: rgba(255,255,255,0.06);
+    color: var(--text);
+    outline: none;
+  }
+
+  .pen-reset {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.45rem;
+    font-weight: 600;
+    padding: 1px 5px;
+    border: none;
+    border-radius: 3px;
+    background: rgba(255,255,255,0.07);
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+  .pen-reset:hover { background: rgba(255,255,255,0.14); }
+</style>
+</head>
+<body>
+
+<div class="strip">
+  <!-- LEFT -->
+  <div class="left">
+    <button class="mic-btn off" id="micBtn" onclick="toggleMic()">🎤 Start</button>
+    <div class="sens-group" id="sensGrp">
+      <span class="sens-label">Sens</span>
+      <input type="range" id="sensSlider" min="1" max="10" value="5" step="0.5" oninput="sens=parseFloat(this.value)">
+    </div>
+  </div>
+
+  <!-- CENTRE -->
+  <div class="centre">
+    <div class="bar-row">
+      <div class="bar-track" id="barTrack">
+        <div class="bar-fill" id="barFill"></div>
+      </div>
+      <span class="warn-label" id="warnLabel">⚠ TOO LOUD</span>
+    </div>
+    <div class="zone-row">
+      <span class="zone-word" id="zoneWord">SILENT</span>
+    </div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="right">
+    <!-- Timer -->
+    <div class="info-box">
+      <div class="info-label">⏱ Timer</div>
+      <div class="info-value" id="tmDisp">00:00</div>
+      <div class="timer-ctrls" id="tmSetup">
+        <input type="number" class="t-input" id="tmMin" value="5" min="1" max="60">
+        <button class="t-btn" onclick="startTm()">GO</button>
+      </div>
+      <div class="timer-ctrls" id="tmRunning" style="display:none;">
+        <button class="t-btn" onclick="pauseTm()" id="pauseBtn">⏸</button>
+        <button class="t-btn" onclick="resetTm()">↻</button>
+      </div>
+    </div>
+
+    <!-- Penalty -->
+    <div class="info-box">
+      <div class="info-label">⚠ Owed</div>
+      <div class="info-value pen-ok" id="penVal">0:00</div>
+      <div class="info-sub" id="penSub">All clear</div>
+      <button class="pen-reset" onclick="resetPen()">Reset</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+
+// State
+let on=false, ctx, ana, mic, buf, sens=5, sLvl=0, zone=-1, raf, lastT=0;
+let penSec=0, t50=0, t75=0, tGreen=0;
+const THRESH=3000, EARN_T=30000, EARN_AMT=30;
+
+const zones=[
+  {n:'SILENT',  c:'#4ade80', dc:'#4ade80'},
+  {n:'WHISPER', c:'#a3e635', dc:'#a3e635'},
+  {n:'MODERATE',c:'#facc15', dc:'#facc15'},
+  {n:'LOUD',    c:'#fb923c', dc:'#fb923c'},
+  {n:'TOO LOUD',c:'#ef4444', dc:'#ef4444'},
+];
+
+// Audio
+async function toggleMic(){on?stopMic():await startMic();}
+
+async function startMic(){
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({audio:true});
+    ctx=new(window.AudioContext||window.webkitAudioContext)();
+    ana=ctx.createAnalyser();ana.fftSize=512;ana.smoothingTimeConstant=0.8;
+    mic=ctx.createMediaStreamSource(s);mic.connect(ana);
+    buf=new Uint8Array(ana.frequencyBinCount);
+    on=true;lastT=performance.now();
+    $('micBtn').textContent='⏹ Stop';
+    $('micBtn').className='mic-btn on';
+    $('sensGrp').classList.add('vis');
+    tick();
+  }catch(e){alert('Microphone access needed.');}
+}
+
+function stopMic(){
+  on=false;if(ctx)ctx.close();cancelAnimationFrame(raf);
+  $('micBtn').textContent='🎤 Start';
+  $('micBtn').className='mic-btn off';
+  setBar(0);
+}
+
+function tick(){
+  if(!on)return;
+  const now=performance.now(),dt=now-lastT;lastT=now;
+  ana.getByteFrequencyData(buf);
+  let s=0;for(let i=0;i<buf.length;i++)s+=buf[i]*buf[i];
+  let l=Math.min(1,Math.max(0,(Math.sqrt(s/buf.length)/128)*(sens/5)));
+  sLvl+=(l-sLvl)*0.25;
+  setBar(sLvl);
+  updPenalty(sLvl,dt);
+  raf=requestAnimationFrame(tick);
+}
+
+function setBar(l){
+  const pct=Math.round(l*100);
+  const fill=$('barFill');
+  fill.style.width=pct+'%';
+  // Scale gradient so colour matches position on the full range
+  if(pct>0) fill.style.backgroundSize=(10000/pct)+'% 100%';
+
+  // Zone
+  let z;
+  if(l<0.12)z=0;else if(l<0.3)z=1;else if(l<0.52)z=2;else if(l<0.75)z=3;else z=4;
+
+  if(z!==zone){
+    zone=z;
+    $('zoneWord').textContent=zones[z].n;
+    $('zoneWord').style.color=zones[z].c;
+    // Warning
+    if(z===4){
+      $('barTrack').classList.add('warning');
+      $('warnLabel').classList.add('vis');
+    }else{
+      $('barTrack').classList.remove('warning');
+      $('warnLabel').classList.remove('vis');
+    }
+  }
+}
+
+// Penalty
+function updPenalty(l,dt){
+  if(l>=0.75){
+    t75+=dt;t50+=dt;tGreen=0;
+    if(t75>=THRESH){penSec+=120;t75=0;t50=0;flashPen();}
+  }else if(l>=0.50){
+    t50+=dt;t75=Math.max(0,t75-dt*0.5);tGreen=0;
+    if(t50>=THRESH){penSec+=60;t50=0;flashPen();}
+  }else{
+    t50=Math.max(0,t50-dt*2);t75=Math.max(0,t75-dt*2);
+    if(l<0.12&&penSec>0){
+      tGreen+=dt;
+      if(tGreen>=EARN_T){penSec=Math.max(0,penSec-EARN_AMT);tGreen=0;}
+      const ep=Math.round(Math.min(1,tGreen/EARN_T)*100);
+      $('penSub').textContent=penSec>0?`Earning ${ep}%`:'All clear';
+      $('penVal').className='info-value'+(penSec>0?' pen-earn':' pen-ok');
+    }else{tGreen=0;}
+  }
+
+  const m=Math.floor(penSec/60),s=penSec%60;
+  $('penVal').textContent=`${m}:${String(s).padStart(2,'0')}`;
+
+  if(penSec>0&&l>=0.5){
+    $('penVal').className='info-value pen-bad';
+    const prog=Math.max(t50,t75);
+    $('penSub').textContent=prog>900?`+${l>=0.75?'2':'1'}m in ${Math.ceil((THRESH-prog)/1000)}s`:'Too loud';
+  }else if(penSec>0&&l>=0.12){
+    $('penVal').className='info-value pen-bad';
+    $('penSub').textContent='Stay quiet';
+  }else if(penSec===0){
+    $('penVal').className='info-value pen-ok';
+    $('penSub').textContent='All clear';
+  }
+}
+
+function flashPen(){
+  $('penVal').style.transform='scale(1.2)';
+  setTimeout(()=>$('penVal').style.transform='scale(1)',350);
+}
+function resetPen(){penSec=0;t50=0;t75=0;tGreen=0;}
+
+// Timer
+let tRun=false,tPause=false,tRem=0,tInt;
+function startTm(){
+  const m=parseInt($('tmMin').value)||5;
+  tRem=m*60;tRun=true;tPause=false;
+  $('tmSetup').style.display='none';$('tmRunning').style.display='flex';
+  $('pauseBtn').textContent='⏸';
+  updTm();tInt=setInterval(tmTick,1000);
+}
+function tmTick(){
+  if(tPause)return;tRem--;updTm();
+  if(tRem<=0){
+    clearInterval(tInt);tRun=false;
+    $('tmDisp').textContent='DONE';$('tmDisp').classList.add('timer-done');
+    setTimeout(()=>{$('tmDisp').classList.remove('timer-done');$('tmDisp').textContent='00:00';},3000);
+    $('tmSetup').style.display='flex';$('tmRunning').style.display='none';
+  }
+}
+function updTm(){
+  const m=Math.floor(tRem/60),s=tRem%60;
+  $('tmDisp').textContent=`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  $('tmDisp').classList.toggle('timer-urg',tRem<=30&&tRem>0);
+}
+function pauseTm(){tPause=!tPause;$('pauseBtn').textContent=tPause?'▶':'⏸';}
+function resetTm(){
+  clearInterval(tInt);tRun=false;tPause=false;
+  $('tmDisp').textContent='00:00';$('tmDisp').className='info-value';
+  $('tmSetup').style.display='flex';$('tmRunning').style.display='none';
+}
+</script>
+</body>
+</html>
